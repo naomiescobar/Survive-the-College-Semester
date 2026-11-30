@@ -1,0 +1,129 @@
+{% extends "base.html" %}
+{% block content %}
+
+<main class="container app-main py-4">
+
+    <!-- Header banner -->
+    <section class="hero fade-up mb-4">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div>
+                <div class="hero-eyebrow">Your journey</div>
+                <h1 class="hero-title">📜 Run History</h1>
+                <p class="hero-sub mb-0">Every semester you've finished, newest first.</p>
+            </div>
+            <a href="{{ url_for('auth.dashboard') }}" class="btn btn-light fw-bold">← Back to the game</a>
+        </div>
+    </section>
+
+    {% if summary %}
+
+    <!-- Summary -->
+    <div class="row g-3 mb-4">
+        <div class="col-6 col-md-3 fade-up">
+            <div class="tile h-100">
+                <div class="tile-label">Semesters finished</div>
+                <div class="tile-value">{{ summary.count }}</div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3 fade-up" style="--d: .05s">
+            <div class="tile h-100">
+                <div class="tile-label">Best score</div>
+                <div class="tile-value grade-letter grade-{{ summary.best_letter }}">{{ summary.best }}%</div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3 fade-up" style="--d: .1s">
+            <div class="tile h-100">
+                <div class="tile-label">Average</div>
+                <div class="tile-value">{{ summary.average }}%</div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3 fade-up" style="--d: .15s">
+            <div class="tile h-100">
+                <div class="tile-label">Latest run</div>
+                <div class="tile-value">{{ summary.latest }}%</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Score trend -->
+    <section class="app-card p-4 mb-4 fade-up" style="--d: .2s">
+        <h2 class="section-title mb-1">Score trend</h2>
+        <p class="text-body-secondary small mb-4">
+            Your last {{ trend|length }} run{{ 's' if trend|length != 1 }}, oldest to newest.
+        </p>
+
+        <div class="trend" style="--n: {{ trend|length }}">
+            {% for t in trend %}
+            <div class="trend-fill grade-{{ t.letter }}"
+                 style="height: {{ t.score }}%"
+                 title="Run #{{ t.number }}: {{ t.score }}% ({{ t.letter }})"></div>
+            {% endfor %}
+        </div>
+        <div class="trend-labels mt-2" style="--n: {{ trend|length }}">
+            {% for t in trend %}
+            <div>
+                <div class="fw-bold small">{{ t.score }}%</div>
+                <div class="text-body-secondary" style="font-size: .7rem;">#{{ t.number }}</div>
+            </div>
+            {% endfor %}
+        </div>
+    </section>
+
+    <!-- All runs -->
+    <section class="app-card p-3 fade-up" style="--d: .25s">
+        <div class="table-responsive">
+            <table class="table align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Run</th>
+                        <th>Completed</th>
+                        <th>Score</th>
+                        <th>Grade</th>
+                        <th>vs. Previous</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for run in runs %}
+                    <tr>
+                        <td class="fw-bold">
+                            #{{ run.number }}
+                            {% if run.is_best %}<span class="badge bg-warning text-dark ms-1">Best</span>{% endif %}
+                        </td>
+                        <td class="text-body-secondary">{{ run.when }}</td>
+                        <td class="fw-bold">{{ run.score }}%</td>
+                        <td><span class="grade-letter grade-{{ run.letter }}">{{ run.letter }}</span></td>
+                        <td>
+                            {% if run.change is none %}
+                                <span class="chip chip-muted">First run</span>
+                            {% elif run.change > 0 %}
+                                <span class="chip chip-good">▲ +{{ run.change }}</span>
+                            {% elif run.change < 0 %}
+                                <span class="chip chip-bad">▼ {{ run.change }}</span>
+                            {% else %}
+                                <span class="chip chip-muted">No change</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    {% else %}
+
+    <!-- Empty state -->
+    <section class="app-card p-5 text-center fade-up">
+        <div class="display-4 mb-2">🎓</div>
+        <h2 class="section-title">No finished semesters yet</h2>
+        <p class="text-body-secondary">
+            Survive all 16 weeks and your run will show up here.
+        </p>
+        <a href="{{ url_for('auth.dashboard') }}" class="btn btn-primary">Back to the game</a>
+    </section>
+
+    {% endif %}
+
+</main>
+
+{% endblock %}

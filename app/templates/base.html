@@ -4,7 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Survive The College Semester</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+
   <script>
     // Apply the saved theme before the page paints, so it doesn't flash
     try {
@@ -12,32 +17,393 @@
       if (saved) document.documentElement.setAttribute("data-bs-theme", saved);
     } catch (e) {}
   </script>
+
+  <style>
+    /* ------------------------------------------------------------------
+       Theme colors (dark is the default, light overrides below)
+       ------------------------------------------------------------------ */
+    :root, [data-bs-theme="dark"] {
+      --bg: #0b1020;
+      --surface: #131a2f;
+      --surface-2: #1a2340;
+      --border: rgba(255, 255, 255, .08);
+      --border-strong: rgba(148, 163, 184, .25);
+      --accent: #7c6cff;
+      --accent-2: #22d3ee;
+      --good-text: #34d399;
+      --bad-text: #fb7185;
+      --glow-1: rgba(124, 108, 255, .20);
+      --glow-2: rgba(34, 211, 238, .10);
+      --shadow: 0 10px 30px rgba(0, 0, 0, .35);
+      --nav-bg: rgba(11, 16, 32, .75);
+    }
+    [data-bs-theme="light"] {
+      --bg: #f3f5fb;
+      --surface: #ffffff;
+      --surface-2: #f6f7fc;
+      --border: rgba(15, 23, 42, .09);
+      --border-strong: rgba(100, 116, 139, .28);
+      --good-text: #047857;
+      --bad-text: #be123c;
+      --glow-1: rgba(124, 108, 255, .14);
+      --glow-2: rgba(34, 211, 238, .10);
+      --shadow: 0 10px 30px rgba(15, 23, 42, .08);
+      --nav-bg: rgba(243, 245, 251, .8);
+    }
+
+    /* ------------------------------------------------------------------
+       Base
+       ------------------------------------------------------------------ */
+    body {
+      font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+      background:
+        radial-gradient(1100px 520px at 8% -8%, var(--glow-1), transparent 60%),
+        radial-gradient(900px 480px at 100% 0%, var(--glow-2), transparent 55%),
+        var(--bg);
+      background-attachment: fixed;
+      min-height: 100vh;
+    }
+    .app-main { max-width: 1100px; }
+
+    /* Shared card look (also applies to the login and signup cards) */
+    .app-card, .card {
+      --bs-card-bg: var(--surface);
+      --bs-card-border-color: var(--border);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      box-shadow: var(--shadow);
+    }
+
+    /* Buttons and form fields use the accent color */
+    .btn { border-radius: 10px; font-weight: 600; }
+    .btn-primary {
+      --bs-btn-bg: var(--accent);
+      --bs-btn-border-color: var(--accent);
+      --bs-btn-hover-bg: #6a59f5;
+      --bs-btn-hover-border-color: #6a59f5;
+      --bs-btn-active-bg: #5b4be0;
+      --bs-btn-active-border-color: #5b4be0;
+      --bs-btn-disabled-bg: var(--accent);
+      --bs-btn-disabled-border-color: var(--accent);
+      --bs-btn-focus-shadow-rgb: 124, 108, 255;
+    }
+    .form-control, .form-select { border-radius: 10px; }
+    .form-control:focus, .form-select:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 .2rem rgba(124, 108, 255, .25);
+    }
+    .modal-content { border-radius: 16px; border: 1px solid var(--border); }
+    .section-title { font-size: 1.15rem; font-weight: 800; letter-spacing: -.01em; }
+
+    /* ------------------------------------------------------------------
+       Navbar
+       ------------------------------------------------------------------ */
+    .app-nav {
+      background: var(--nav-bg);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+      z-index: 1030;
+    }
+    .brand {
+      display: flex; align-items: center; gap: .6rem;
+      font-weight: 800; letter-spacing: -.02em;
+      text-decoration: none; color: var(--bs-body-color);
+    }
+    .brand:hover { color: var(--bs-body-color); }
+    .brand-mark {
+      width: 34px; height: 34px; border-radius: 10px;
+      display: grid; place-items: center; font-size: 1.1rem;
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      box-shadow: 0 4px 14px rgba(124, 108, 255, .45);
+    }
+    .nav-pill {
+      padding: .35rem .85rem; border-radius: 999px;
+      font-weight: 600; font-size: .88rem; text-decoration: none;
+      color: var(--bs-secondary-color);
+      transition: background .15s, color .15s;
+    }
+    .nav-pill:hover { color: var(--bs-body-color); background: var(--surface-2); }
+    .nav-pill.active { color: #fff; background: linear-gradient(135deg, var(--accent), #6d5df5); }
+    .user-chip { display: flex; align-items: center; gap: .5rem; font-weight: 600; font-size: .88rem; }
+    .avatar {
+      width: 30px; height: 30px; border-radius: 50%;
+      display: grid; place-items: center; font-weight: 700; font-size: .85rem; color: #fff;
+      background: linear-gradient(135deg, #f43f5e, #f59e0b);
+    }
+
+    /* ------------------------------------------------------------------
+       Alerts
+       ------------------------------------------------------------------ */
+    .app-flash { max-width: 720px; padding-top: 1rem; }
+    .app-alert { border-radius: 12px; border: 1px solid var(--border); box-shadow: var(--shadow); margin-bottom: .6rem; }
+
+    /* ------------------------------------------------------------------
+       Hero banner
+       ------------------------------------------------------------------ */
+    .hero {
+      position: relative; overflow: hidden;
+      border-radius: 20px; padding: 1.75rem; color: #fff;
+      background:
+        radial-gradient(600px 240px at 90% -20%, rgba(255, 255, 255, .22), transparent 60%),
+        linear-gradient(135deg, #4f46e5 0%, #7c3aed 55%, #c026d3 120%);
+      box-shadow: 0 18px 40px rgba(79, 70, 229, .35);
+    }
+    .hero-eyebrow { text-transform: uppercase; letter-spacing: .12em; font-size: .72rem; font-weight: 700; opacity: .8; }
+    .hero-title { font-size: clamp(1.5rem, 3vw, 2.2rem); font-weight: 800; letter-spacing: -.02em; margin: .25rem 0; }
+    .hero-sub { opacity: .92; }
+
+    .pips { display: flex; gap: .45rem; }
+    .pip {
+      width: 16px; height: 16px; border-radius: 50%;
+      border: 2px solid rgba(255, 255, 255, .7); background: transparent;
+    }
+    .pip.on { background: #fff; box-shadow: 0 0 12px rgba(255, 255, 255, .85); }
+
+    .timeline { display: grid; grid-template-columns: repeat(16, 1fr); gap: 6px; }
+    .tl-step {
+      text-align: center; padding: .4rem 0; border-radius: 8px;
+      font-size: .75rem; font-weight: 700;
+      background: rgba(255, 255, 255, .14); color: rgba(255, 255, 255, .8);
+    }
+    .tl-step.done { background: rgba(255, 255, 255, .38); color: #fff; }
+    .tl-step.exam { outline: 1px dashed rgba(255, 255, 255, .65); outline-offset: 1px; }
+    .tl-step.current {
+      background: #fff; color: #4f46e5; transform: scale(1.12);
+      box-shadow: 0 0 0 3px rgba(255, 255, 255, .35);
+    }
+
+    /* ------------------------------------------------------------------
+       Stat cards
+       ------------------------------------------------------------------ */
+    .stat-card {
+      --tone: var(--accent);
+      position: relative; overflow: hidden;
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 16px; padding: 1rem 1.1rem; box-shadow: var(--shadow);
+      transition: transform .2s ease, border-color .2s ease;
+    }
+    .stat-card::before {
+      content: ""; position: absolute; inset: 0 0 auto 0; height: 3px; background: var(--tone);
+    }
+    .stat-card:hover { transform: translateY(-3px); border-color: color-mix(in srgb, var(--tone) 45%, var(--border)); }
+    .stat-head {
+      display: flex; align-items: center; gap: .5rem;
+      font-size: .75rem; font-weight: 700; text-transform: uppercase; letter-spacing: .07em;
+      color: var(--bs-secondary-color);
+    }
+    .stat-icon {
+      width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; font-size: 1rem;
+      background: color-mix(in srgb, var(--tone) 18%, transparent);
+    }
+    .stat-value {
+      font-size: 2rem; font-weight: 800; letter-spacing: -.02em; line-height: 1;
+      margin: .6rem 0; font-variant-numeric: tabular-nums;
+    }
+    .stat-value small { font-size: 1rem; font-weight: 600; opacity: .6; }
+    .stat-sub { font-size: .78rem; color: var(--bs-secondary-color); }
+    .t-energy { --tone: #f59e0b; }
+    .t-money { --tone: #10b981; }
+    .t-stress { --tone: #f43f5e; }
+    .t-homework { --tone: #38bdf8; }
+    .t-attendance { --tone: #818cf8; }
+
+    .bar { height: 8px; border-radius: 99px; background: var(--border-strong); overflow: hidden; }
+    .bar > span {
+      display: block; height: 100%; border-radius: inherit;
+      background: linear-gradient(90deg, var(--tone), color-mix(in srgb, var(--tone) 60%, #fff));
+      animation: fillbar .9s cubic-bezier(.2, .8, .2, 1) both;
+    }
+
+    .stat-card.critical { border-color: rgba(244, 63, 94, .65); animation: pulseRed 1.8s ease-in-out infinite; }
+    .crit-tag {
+      margin-left: auto; font-size: .65rem; font-weight: 800; letter-spacing: .08em;
+      padding: .15rem .45rem; border-radius: 6px;
+      background: rgba(244, 63, 94, .18); color: var(--bad-text);
+    }
+
+    /* ------------------------------------------------------------------
+       Warnings
+       ------------------------------------------------------------------ */
+    .warn {
+      display: flex; align-items: center; gap: .6rem;
+      padding: .7rem 1rem; margin-bottom: .75rem; border-radius: 12px; font-weight: 500;
+      background: rgba(245, 158, 11, .12); border: 1px solid rgba(245, 158, 11, .4);
+    }
+
+    /* ------------------------------------------------------------------
+       Action and choice cards
+       ------------------------------------------------------------------ */
+    .action-card {
+      --tone: var(--accent);
+      display: flex; align-items: center; gap: 1rem; width: 100%; text-align: left;
+      padding: 1rem 1.1rem; cursor: pointer;
+      background: var(--surface-2); color: var(--bs-body-color);
+      border: 1px solid var(--border); border-radius: 14px;
+      transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
+    }
+    .action-card:hover:not(:disabled) {
+      transform: translateY(-3px); border-color: var(--tone);
+      box-shadow: 0 10px 24px color-mix(in srgb, var(--tone) 28%, transparent);
+    }
+    .action-card:active:not(:disabled) { transform: translateY(-1px) scale(.99); }
+    .action-card:disabled { opacity: .5; cursor: not-allowed; }
+    .action-icon {
+      flex: 0 0 52px; height: 52px; border-radius: 14px;
+      display: grid; place-items: center; font-size: 1.6rem; font-weight: 800;
+      background: color-mix(in srgb, var(--tone) 20%, transparent);
+    }
+    .action-title { display: block; font-weight: 700; margin-bottom: .35rem; }
+    .chips { display: flex; flex-wrap: wrap; gap: .35rem; }
+    .chip { display: inline-block; font-size: .72rem; font-weight: 700; padding: .2rem .55rem; border-radius: 999px; }
+    .chip-good { background: rgba(16, 185, 129, .15); color: var(--good-text); }
+    .chip-bad { background: rgba(244, 63, 94, .14); color: var(--bad-text); }
+    .chip-muted { background: var(--border-strong); color: var(--bs-secondary-color); }
+
+    .a-study { --tone: #38bdf8; }
+    .a-work { --tone: #10b981; }
+    .a-sleep { --tone: #f59e0b; }
+    .a-skip { --tone: #f43f5e; }
+
+    /* ------------------------------------------------------------------
+       Event, game over, and results cards
+       ------------------------------------------------------------------ */
+    .event-card {
+      border-radius: 20px; padding: 1.5rem;
+      background: linear-gradient(180deg, color-mix(in srgb, #f59e0b 12%, var(--surface)), var(--surface));
+      border: 1px solid rgba(245, 158, 11, .55);
+      animation: pulseAmber 2.2s ease-in-out infinite;
+    }
+    .event-tag {
+      display: inline-block; font-size: .7rem; font-weight: 800; letter-spacing: .14em;
+      padding: .25rem .65rem; border-radius: 999px; background: rgba(245, 158, 11, .18); color: #f59e0b;
+    }
+    .end-card { border-radius: 20px; padding: 2rem; text-align: center; box-shadow: var(--shadow); }
+    .end-danger {
+      border: 1px solid rgba(244, 63, 94, .6);
+      background: linear-gradient(180deg, color-mix(in srgb, #f43f5e 14%, var(--surface)), var(--surface));
+    }
+    .end-success {
+      border: 1px solid rgba(16, 185, 129, .55);
+      background: linear-gradient(180deg, color-mix(in srgb, #10b981 12%, var(--surface)), var(--surface));
+    }
+    .tile { background: var(--surface-2); border: 1px solid var(--border); border-radius: 14px; padding: .9rem; }
+    .tile-label { font-size: .72rem; text-transform: uppercase; letter-spacing: .08em; font-weight: 700; color: var(--bs-secondary-color); }
+    .tile-value { font-size: 1.6rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+
+    /* Grade ring: fills up to the score (set --p to 0-100) */
+    .ring {
+      --p: 0; --c: #10b981;
+      position: relative; width: 130px; height: 130px; border-radius: 50%;
+      display: grid; place-items: center;
+      background: conic-gradient(var(--c) calc(var(--p) * 1%), var(--border-strong) 0);
+    }
+    .ring::before { content: ""; position: absolute; inset: 10px; border-radius: 50%; background: var(--surface); }
+    .ring > span { position: relative; font-size: 2.8rem; font-weight: 800; color: var(--c); }
+    .grade-A { --c: #10b981; }
+    .grade-B { --c: #38bdf8; }
+    .grade-C { --c: #f59e0b; }
+    .grade-D { --c: #fb923c; }
+    .grade-F { --c: #f43f5e; }
+    .grade-letter { color: var(--c); font-weight: 800; }
+
+    .tip { display: flex; gap: .75rem; align-items: flex-start; }
+    .tip-icon {
+      flex: 0 0 38px; height: 38px; border-radius: 11px; display: grid; place-items: center;
+      background: var(--surface-2); border: 1px solid var(--border); font-size: 1.1rem;
+    }
+
+    /* ------------------------------------------------------------------
+       Run history
+       ------------------------------------------------------------------ */
+    .table { --bs-table-bg: transparent; }
+    .trend, .trend-labels {
+      display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 10px;
+    }
+    .trend { height: 150px; align-items: end; }
+    .trend-labels { text-align: center; }
+    .trend-fill {
+      justify-self: center; width: 100%; max-width: 56px; min-height: 4px;
+      border-radius: 8px 8px 0 0;
+      background: linear-gradient(180deg, var(--c), color-mix(in srgb, var(--c) 55%, transparent));
+      animation: growbar .8s cubic-bezier(.2, .8, .2, 1) both;
+    }
+
+    /* ------------------------------------------------------------------
+       Animations
+       ------------------------------------------------------------------ */
+    @keyframes fadeUp { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+    @keyframes fillbar { from { width: 0; } }
+    @keyframes growbar { from { height: 0; } }
+    @keyframes pulseRed {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(244, 63, 94, .40); }
+      50% { box-shadow: 0 0 0 9px rgba(244, 63, 94, 0); }
+    }
+    @keyframes pulseAmber {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, .35); }
+      50% { box-shadow: 0 0 0 10px rgba(245, 158, 11, 0); }
+    }
+    .fade-up { animation: fadeUp .5s ease both; animation-delay: var(--d, 0s); }
+
+    @media (max-width: 640px) {
+      .timeline { grid-template-columns: repeat(8, 1fr); }
+      .hero { padding: 1.25rem; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation: none !important; transition: none !important; }
+    }
+  </style>
 </head>
 <body>
-  <!-- Top bar: site name on the left, theme toggle on the right -->
-  <div class="d-flex justify-content-between align-items-center p-3">
-    <h1 class="h3 m-0">Survive The College Semester</h1>
-    <div class="d-flex gap-2">
-    <button id="theme-toggle" type="button" class="btn btn-outline-secondary btn-sm">
-      Switch theme
-    </button>
-    {% if session.get('player_id') %}
-      <a href="{{ url_for('auth.logout') }}" class="btn btn-outline-secondary btn-sm">Log out</a>
-    {% endif %}
-    </div>
-  </div>
 
-  <div class="container" style="max-width: 420px;">
+  <!-- Top navigation -->
+  <nav class="app-nav sticky-top">
+    <div class="container d-flex flex-wrap align-items-center justify-content-between gap-2 py-2">
+      <a class="brand" href="{{ url_for('auth.dashboard') if session.get('player_id') else url_for('auth.login') }}">
+        <span class="brand-mark">🎓</span>
+        <span class="d-none d-sm-inline">Survive The College Semester</span>
+      </a>
+
+      <div class="d-flex align-items-center gap-2">
+        {% if session.get('player_id') %}
+          <a href="{{ url_for('auth.dashboard') }}"
+             class="nav-pill {{ 'active' if request.endpoint == 'auth.dashboard' else '' }}">Game</a>
+          <a href="{{ url_for('auth.history') }}"
+             class="nav-pill {{ 'active' if request.endpoint == 'auth.history' else '' }}">📜 History</a>
+          <span class="user-chip ms-2">
+            <span class="avatar">{{ session.get('username', '?')[:1]|upper }}</span>
+            <span class="d-none d-md-inline">{{ session.get('username') }}</span>
+          </span>
+        {% endif %}
+        <button id="theme-toggle" type="button" class="btn btn-outline-secondary btn-sm ms-1"
+                aria-label="Switch theme" title="Switch theme">🌓</button>
+        {% if session.get('player_id') %}
+          <a href="{{ url_for('auth.logout') }}" class="btn btn-outline-secondary btn-sm">Log out</a>
+        {% endif %}
+      </div>
+    </div>
+  </nav>
+
+  <!-- Flash messages -->
+  <div class="container app-flash">
     {% with messages = get_flashed_messages(with_categories=true) %}
       {% for category, message in messages %}
-        <div class="alert alert-{{ category }}">{{ message }}</div>
+        <div class="alert alert-{{ category }} alert-dismissible fade show app-alert" role="alert">
+          {{ message }}
+          <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
       {% endfor %}
     {% endwith %}
   </div>
 
   {% block content %}{% endblock %}
 
-  <!-- Bootstrap JS is required for the reset confirmation popup (modal) -->
+  <footer class="text-center small text-body-secondary py-4">
+    Survive The College Semester · CSC335-02 · Fall 2026
+  </footer>
+
+  <!-- Bootstrap JS is required for the reset popup (modal) and dismissible alerts -->
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 
   <!--The script below is used to toggle the theme between light and dark mode when the button is clicked.-->
@@ -48,6 +414,14 @@
       var next = html.getAttribute("data-bs-theme") === "dark" ? "light" : "dark";
       html.setAttribute("data-bs-theme", next);
       try { localStorage.setItem("theme", next); } catch (e) {}
+    });
+
+    // Alerts close themselves after a few seconds (errors stay until dismissed)
+    document.querySelectorAll(".app-alert").forEach(function (el, i) {
+      if (el.classList.contains("alert-danger")) return;
+      setTimeout(function () {
+        try { bootstrap.Alert.getOrCreateInstance(el).close(); } catch (e) {}
+      }, 7000 + i * 600);
     });
   </script>
 </body>

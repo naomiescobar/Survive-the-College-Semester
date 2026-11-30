@@ -1,201 +1,247 @@
 {% extends "base.html" %}
 {% block content %}
 
-<div class="container py-4">
+{# Effect chips: green for good changes, red for bad ones #}
+{% macro chip(text, good) -%}
+<span class="chip {{ 'chip-good' if good else 'chip-bad' }}">{{ text }}</span>
+{%- endmacro %}
 
-    <!-- Welcome Section -->
-    <div class="card mb-4">
-        <div class="card-body d-flex justify-content-between align-items-start">
+{# Chip for event options: works out good vs. bad from the text, e.g. "Stress +5" is bad #}
+{% macro auto_chip(part) -%}
+{% set bad = ('Stress +' in part) or ('Stress' not in part and '-' in part) %}
+<span class="chip {{ 'chip-bad' if bad else 'chip-good' }}">{{ part }}</span>
+{%- endmacro %}
+
+<main class="container app-main py-4">
+
+    <!-- Hero: welcome, actions left, and the 16-week timeline -->
+    <section class="hero fade-up mb-4">
+        <div class="d-flex flex-wrap justify-content-between align-items-start gap-3">
             <div>
-                <h1 class="card-title">Welcome, {{ player.username }}!</h1>
-                <p class="card-text mb-0">Week {{ player.semester_week }} of the semester.</p>
+                <div class="hero-eyebrow">Week {{ player.semester_week }} of 16</div>
+                <h1 class="hero-title">Welcome back, {{ player.username }}</h1>
+                <p class="hero-sub mb-0">
+                    {{ milestone }}
+                    {% if player.midterm_score is not none %}
+                        · Midterm score: <strong>{{ player.midterm_score }}%</strong>
+                    {% endif %}
+                </p>
             </div>
-            <button type="button" class="btn btn-outline-danger"
-                    data-bs-toggle="modal" data-bs-target="#resetModal">
-                🔄 Reset Game
-            </button>
+            <div class="text-sm-end">
+                <div class="hero-eyebrow mb-2">Actions left: {{ player.actions_left }} / {{ actions_per_week }}</div>
+                <div class="pips justify-content-sm-end mb-3">
+                    {% for i in range(actions_per_week) %}
+                        <span class="pip {{ 'on' if i < player.actions_left else '' }}"></span>
+                    {% endfor %}
+                </div>
+                <button type="button" class="btn btn-sm btn-outline-light"
+                        data-bs-toggle="modal" data-bs-target="#resetModal">
+                    🔄 Reset Game
+                </button>
+            </div>
         </div>
-    </div>
+
+        <!-- Weeks 8 (midterm) and 16 (final) are marked; update these numbers if you change MIDTERM_WEEK -->
+        <div class="timeline mt-4">
+            {% for w in range(1, 17) %}
+            <div class="tl-step
+                        {{ 'done' if w < player.semester_week else '' }}
+                        {{ 'current' if w == player.semester_week else '' }}
+                        {{ 'exam' if w == 8 or w == 16 else '' }}"
+                 title="Week {{ w }}{% if w == 8 %} · Midterm{% elif w == 16 %} · Final exam{% endif %}">
+                {% if w == 8 %}📝{% elif w == 16 %}🎓{% else %}{{ w }}{% endif %}
+            </div>
+            {% endfor %}
+        </div>
+    </section>
+
+    <!-- Warning banners for dangerous stats -->
+    {% for warning in warnings %}
+    <div class="warn fade-up">{{ warning }}</div>
+    {% endfor %}
 
     {% if game_over %}
-    <!-- Game Over (shown at the top) -->
-    <div class="card shadow-sm border-danger border-2 mb-4">
-        <div class="card-body p-4 text-center">
-            <h2 class="fw-bold">{{ game_over.title }}</h2>
-            <p class="fs-5 mb-1">{{ game_over.text }}</p>
-            <p class="text-muted">You made it to Week {{ player.semester_week }} of 16.</p>
+    <!-- Game Over -->
+    <section class="end-card end-danger fade-up mb-4">
+        <h2 class="fw-bold">{{ game_over.title }}</h2>
+        <p class="fs-5 mb-1">{{ game_over.text }}</p>
+        <p class="text-body-secondary">You made it to Week {{ player.semester_week }} of 16.</p>
+        <form action="{{ url_for('auth.reset_game') }}" method="POST" class="m-0">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="btn btn-danger btn-lg px-4">🔄 Try Again</button>
+        </form>
+    </section>
+
+    {% elif semester_complete %}
+    <!-- Semester Complete: final results -->
+    <section class="end-card end-success fade-up mb-4">
+        <h2 class="fw-bold mb-1">🎓 You survived the semester!</h2>
+        <p class="text-body-secondary">{{ results.comment }}</p>
+
+        <div class="ring grade-{{ results.letter }} mx-auto my-4" style="--p: {{ results.score }}">
+            <span>{{ results.letter }}</span>
+        </div>
+
+        <div class="row g-3 mb-3">
+            <div class="col-4">
+                <div class="tile">
+                    <div class="tile-label">Midterm</div>
+                    <div class="tile-value">{{ results.midterm }}%</div>
+                </div>
+            </div>
+            <div class="col-4">
+                <div class="tile">
+                    <div class="tile-label">Final Exam</div>
+                    <div class="tile-value">{{ results.final_exam }}%</div>
+                </div>
+            </div>
+            <div class="col-4">
+                <div class="tile">
+                    <div class="tile-label">Final Grade</div>
+                    <div class="tile-value grade-letter grade-{{ results.letter }}">{{ results.score }}%</div>
+                </div>
+            </div>
+        </div>
+
+        <p class="small text-body-secondary">
+            Exam score = 60% homework + 40% attendance. Final grade = 40% midterm + 60% final exam.
+        </p>
+
+        <div class="d-flex flex-wrap justify-content-center gap-2">
             <form action="{{ url_for('auth.reset_game') }}" method="POST" class="m-0">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <button type="submit" class="btn btn-danger btn-lg">🔄 Try Again</button>
+                <button type="submit" class="btn btn-success">🔄 Play Again</button>
             </form>
+            <a href="{{ url_for('auth.history') }}" class="btn btn-outline-primary">📜 View History</a>
         </div>
-    </div>
+    </section>
 
     {% elif event %}
-    <!-- Random Event (shown at the top; the player must choose before doing anything else) -->
-    <div class="card shadow-sm border-warning border-2 mb-4">
-        <div class="card-body p-4">
-            <h4 class="fw-bold mb-1">⚠️ Random Event: {{ event.title }}</h4>
-            <p class="mb-4">{{ event.text }}</p>
+    <!-- Random Event: the player must choose before doing anything else -->
+    <section class="event-card fade-up mb-4">
+        <span class="event-tag">RANDOM EVENT</span>
+        <h3 class="fw-bold mt-3 mb-1">{{ event.title }}</h3>
+        <p class="mb-4">{{ event.text }}</p>
 
-            <div class="row g-3">
-                {% for key, label, hint in event.options %}
-                <div class="col-md-6">
-                    <form action="{{ url_for('auth.resolve_event', choice=key) }}" method="POST">
-                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                        <button type="submit"
-                                class="btn {{ 'btn-outline-primary' if loop.first else 'btn-outline-secondary' }} w-100 py-3">
-                            {{ key|upper }}. {{ label }}
-                            <small class="d-block">{{ hint }}</small>
-                        </button>
-                    </form>
-                </div>
-                {% endfor %}
+        <div class="row g-3">
+            {% for key, label, hint in event.options %}
+            <div class="col-md-6">
+                <form action="{{ url_for('auth.resolve_event', choice=key) }}" method="POST">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="action-card" style="--tone: {{ '#7c6cff' if loop.first else '#22d3ee' }};">
+                        <span class="action-icon">{{ key|upper }}</span>
+                        <span>
+                            <span class="action-title">{{ label }}</span>
+                            <span class="chips">
+                                {% for part in hint.split(' | ') %}{{ auto_chip(part) }}{% endfor %}
+                            </span>
+                        </span>
+                    </button>
+                </form>
             </div>
+            {% endfor %}
         </div>
-    </div>
+    </section>
     {% endif %}
 
-    <!-- Semester Progress -->
-    <div class="card shadow-sm border-0 mb-4">
-        <div class="card-body p-4">
-            <div class="d-flex justify-content-between align-items-center">
-                <div>
-                    <h5 class="fw-bold mb-1">Your Semester</h5>
-                    <p class="text-muted mb-0">Keep pushing forward!</p>
-                </div>
-                <span class="badge bg-primary fs-6">
-                    Week {{ player.semester_week }} / 16
-                </span>
-            </div>
-
-            <div class="progress mt-3" style="height: 12px;">
-                <div
-                    class="progress-bar"
-                    role="progressbar"
-                    style="width: {{ (player.semester_week / 16 * 100)|round }}%;"
-                    aria-valuenow="{{ player.semester_week }}"
-                    aria-valuemin="0"
-                    aria-valuemax="16">
-                </div>
-            </div>
-
-            <p class="mt-3 mb-0">
-                ⏳ <strong>Actions left this week:</strong>
-                {{ player.actions_left }} / {{ actions_per_week }}
-            </p>
-        </div>
-    </div>
-
     <!-- Player Statistics -->
-    <h4 class="fw-bold mb-3">Your College Life Stats</h4>
+    <h2 class="section-title mb-3">Your College Life Stats</h2>
 
-    <div class="row g-3 mb-4">
+    <div class="row row-cols-2 row-cols-md-3 row-cols-xl-5 g-3 mb-4">
 
         <!-- Energy -->
-        <div class="col-md-6 col-lg-4">
-            <div class="card shadow-sm border-0 h-100">
-                <div class="card-body">
-                    <h6 class="text-muted">⚡ Energy</h6>
-                    <h3 class="fw-bold">{{ player.energy }}%</h3>
-                    <div class="progress" style="height: 10px;">
-                        <div class="progress-bar bg-warning"
-                             style="width: {{ player.energy }}%">
-                        </div>
-                    </div>
+        <div class="col fade-up" style="--d: .05s">
+            <div class="stat-card t-energy h-100 {{ 'critical' if player.energy < energy_costs.study else '' }}">
+                <div class="stat-head">
+                    <span class="stat-icon">⚡</span> Energy
+                    {% if player.energy < energy_costs.study %}<span class="crit-tag">LOW</span>{% endif %}
                 </div>
+                <div class="stat-value">{{ player.energy }}<small>%</small></div>
+                <div class="bar"><span style="width: {{ player.energy }}%"></span></div>
             </div>
         </div>
 
         <!-- Money -->
-        <div class="col-md-6 col-lg-4">
-            <div class="card shadow-sm border-0 h-100">
-                <div class="card-body">
-                    <h6 class="text-muted">💰 Money</h6>
-                    <h3 class="fw-bold">${{ "%.2f"|format(player.money) }}</h3>
-                    <p class="text-muted mb-0">Available balance</p>
+        <div class="col fade-up" style="--d: .1s">
+            <div class="stat-card t-money h-100 {{ 'critical' if player.money < weekly_expenses else '' }}">
+                <div class="stat-head">
+                    <span class="stat-icon">💰</span> Money
+                    {% if player.money < weekly_expenses %}<span class="crit-tag">LOW</span>{% endif %}
+                </div>
+                <div class="stat-value">${{ "%.0f"|format(player.money) }}</div>
+                <div class="stat-sub">
+                    Bills: ${{ weekly_expenses }}/week<br>
+                    Covers about {{ (player.money / weekly_expenses)|int }} week{{ 's' if (player.money / weekly_expenses)|int != 1 }}
                 </div>
             </div>
         </div>
 
         <!-- Stress -->
-        <div class="col-md-6 col-lg-4">
-            <div class="card shadow-sm border-0 h-100">
-                <div class="card-body">
-                    <h6 class="text-muted">😰 Stress</h6>
-                    <h3 class="fw-bold">{{ player.stress }}%</h3>
-                    <div class="progress" style="height: 10px;">
-                        <div class="progress-bar bg-danger"
-                             style="width: {{ player.stress }}%">
-                        </div>
-                    </div>
+        <div class="col fade-up" style="--d: .15s">
+            <div class="stat-card t-stress h-100 {{ 'critical' if player.stress >= 80 else '' }}">
+                <div class="stat-head">
+                    <span class="stat-icon">😰</span> Stress
+                    {% if player.stress >= 80 %}<span class="crit-tag">HIGH</span>{% endif %}
                 </div>
+                <div class="stat-value">{{ player.stress }}<small>%</small></div>
+                <div class="bar"><span style="width: {{ player.stress }}%"></span></div>
             </div>
         </div>
 
         <!-- Homework -->
-        <div class="col-md-6 col-lg-6">
-            <div class="card shadow-sm border-0 h-100">
-                <div class="card-body">
-                    <h6 class="text-muted">📚 Homework Progress</h6>
-                    <h3 class="fw-bold">{{ player.homework }}%</h3>
-                    <div class="progress" style="height: 10px;">
-                        <div class="progress-bar bg-info"
-                             style="width: {{ player.homework }}%">
-                        </div>
-                    </div>
-                </div>
+        <div class="col fade-up" style="--d: .2s">
+            <div class="stat-card t-homework h-100">
+                <div class="stat-head"><span class="stat-icon">📚</span> Homework</div>
+                <div class="stat-value">{{ player.homework }}<small>%</small></div>
+                <div class="bar"><span style="width: {{ player.homework }}%"></span></div>
             </div>
         </div>
 
         <!-- Attendance -->
-        <div class="col-md-6 col-lg-6">
-            <div class="card shadow-sm border-0 h-100">
-                <div class="card-body">
-                    <h6 class="text-muted">🏫 Attendance</h6>
-                    <h3 class="fw-bold">{{ player.attendance }}%</h3>
-                    <div class="progress" style="height: 10px;">
-                        <div class="progress-bar bg-success"
-                             style="width: {{ player.attendance }}%">
-                        </div>
-                    </div>
+        <div class="col fade-up" style="--d: .25s">
+            <div class="stat-card t-attendance h-100 {{ 'critical' if player.attendance <= 30 else '' }}">
+                <div class="stat-head">
+                    <span class="stat-icon">🏫</span> Attendance
+                    {% if player.attendance <= 30 %}<span class="crit-tag">LOW</span>{% endif %}
                 </div>
+                <div class="stat-value">{{ player.attendance }}<small>%</small></div>
+                <div class="bar"><span style="width: {{ player.attendance }}%"></span></div>
             </div>
         </div>
 
     </div>
 
-
-{% if semester_complete %}
-<!-- Semester Complete -->
-<div class="card shadow-sm border-success border-2 mb-4">
-    <div class="card-body p-4">
-        <h4 class="fw-bold">🎓 You made it through the semester!</h4>
-        <p class="mb-0">
-            All 16 weeks are done. Final results are coming soon.
-            For now, use <strong>Reset Game</strong> at the top to play again.
-        </p>
-    </div>
-</div>
-
-{% elif not event and not game_over %}
-<!-- Game Actions (hidden while an event is waiting or the game is over) -->
-<div class="card shadow-sm border-0 mb-4">
-    <div class="card-body p-4">
-        <h4 class="fw-bold mb-3">🎮 What will you do today?</h4>
-        <p class="text-muted">
-            Every decision affects your college experience.
-            Choose wisely!
-        </p>
+    {% if not event and not game_over and not semester_complete %}
+    <!-- Game Actions (hidden while an event is waiting, or once the game has ended) -->
+    <section class="app-card p-4 mb-4 fade-up" style="--d: .3s">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <div>
+                <h2 class="section-title mb-1">What will you do today?</h2>
+                <p class="text-body-secondary mb-0">Every decision affects your college experience.</p>
+            </div>
+            <span class="chip chip-muted">⏳ {{ player.actions_left }} of {{ actions_per_week }} actions left</span>
+        </div>
 
         <div class="row g-3">
 
             <div class="col-md-6">
                 <form action="{{ url_for('auth.game_action', action_name='study') }}" method="POST">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                    <button type="submit" class="btn btn-primary w-100 py-3">
-                        📚 Study for 2 Hours
-                        <small class="d-block">Energy -15 | Homework +20 | Stress +5</small>
+                    <button type="submit" class="action-card a-study"
+                            {% if player.energy < energy_costs.study %}disabled{% endif %}>
+                        <span class="action-icon">📚</span>
+                        <span>
+                            <span class="action-title">Study for 2 Hours</span>
+                            <span class="chips">
+                                {% if player.energy < energy_costs.study %}
+                                    <span class="chip chip-muted">Too tired: needs {{ energy_costs.study }}+ energy</span>
+                                {% else %}
+                                    {{ chip('Homework +20', true) }}
+                                    {{ chip('Energy -15', false) }}
+                                    {{ chip('Stress +5', false) }}
+                                {% endif %}
+                            </span>
+                        </span>
                     </button>
                 </form>
             </div>
@@ -203,9 +249,21 @@
             <div class="col-md-6">
                 <form action="{{ url_for('auth.game_action', action_name='work') }}" method="POST">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                    <button type="submit" class="btn btn-success w-100 py-3">
-                        💼 Work a Shift
-                        <small class="d-block">Energy -20 | Money +$60 | Stress +10</small>
+                    <button type="submit" class="action-card a-work"
+                            {% if player.energy < energy_costs.work %}disabled{% endif %}>
+                        <span class="action-icon">💼</span>
+                        <span>
+                            <span class="action-title">Work a Shift</span>
+                            <span class="chips">
+                                {% if player.energy < energy_costs.work %}
+                                    <span class="chip chip-muted">Too tired: needs {{ energy_costs.work }}+ energy</span>
+                                {% else %}
+                                    {{ chip('Money +$60', true) }}
+                                    {{ chip('Energy -20', false) }}
+                                    {{ chip('Stress +10', false) }}
+                                {% endif %}
+                            </span>
+                        </span>
                     </button>
                 </form>
             </div>
@@ -213,9 +271,15 @@
             <div class="col-md-6">
                 <form action="{{ url_for('auth.game_action', action_name='sleep') }}" method="POST">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                    <button type="submit" class="btn btn-warning w-100 py-3">
-                        😴 Get Some Sleep
-                        <small class="d-block">Energy +25 | Stress -10</small>
+                    <button type="submit" class="action-card a-sleep">
+                        <span class="action-icon">😴</span>
+                        <span>
+                            <span class="action-title">Get Some Sleep</span>
+                            <span class="chips">
+                                {{ chip('Energy +25', true) }}
+                                {{ chip('Stress -10', true) }}
+                            </span>
+                        </span>
                     </button>
                 </form>
             </div>
@@ -223,55 +287,74 @@
             <div class="col-md-6">
                 <form action="{{ url_for('auth.game_action', action_name='skip_class') }}" method="POST">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                    <button type="submit" class="btn btn-danger w-100 py-3">
-                        🏃 Skip Class
-                        <small class="d-block">Energy +5 | Stress +5 | Attendance -15</small>
+                    <button type="submit" class="action-card a-skip">
+                        <span class="action-icon">🏃</span>
+                        <span>
+                            <span class="action-title">Skip Class</span>
+                            <span class="chips">
+                                {{ chip('Energy +5', true) }}
+                                {{ chip('Stress +5', false) }}
+                                {{ chip('Attendance -15', false) }}
+                            </span>
+                        </span>
                     </button>
                 </form>
             </div>
 
         </div>
-    </div>
-</div>
 
-<!-- Next Week (end the week early) -->
-<div class="card shadow-sm border-0 mb-4">
-    <div class="card-body p-4">
-        <h4 class="fw-bold mb-3">📅 Advance to the Next Week</h4>
-        <p class="text-muted">
-            Done for the week? Move on to the next one now.
-            Any actions you haven't used will be lost.
-        </p>
-        <form action="{{ url_for('auth.next_week') }}" method="POST"
-              onsubmit="return confirm('End the week early? Your remaining actions this week will be lost.');">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <button type="submit" class="btn btn-outline-primary w-100 py-3">
-                End Week Early
-                <small class="d-block">Skip your remaining actions and move on</small>
-            </button>
-        </form>
-    </div>
-</div>
-{% endif %}
+        <hr class="my-4">
 
-    <!-- Game Introduction -->
-    <div class="card shadow-sm border-0">
-        <div class="card-body p-4">
-            <h4 class="fw-bold">🎮 Ready to survive college?</h4>
-            <p class="text-muted mb-0">
-                Every decision matters. Balance your studies, finances,
-                energy, and personal life to make it through all 16 weeks
-                of the semester. Watch out: if your stress hits 100% or
-                your attendance hits 0%, it's game over!
-            </p>
-            <p class="mt-3 mb-0">
-                <strong>Coming next:</strong> Weekly expenses,
-                midterms and finals, and a final grade!
-            </p>
+        <!-- Next Week (end the week early) -->
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div>
+                <div class="fw-bold">📅 Done for the week?</div>
+                <div class="small text-body-secondary">Move on to the next week now. Unused actions are lost.</div>
+            </div>
+            <form action="{{ url_for('auth.next_week') }}" method="POST" class="m-0"
+                  onsubmit="return confirm('End the week early? Your remaining actions this week will be lost.');">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn btn-outline-primary">End Week Early →</button>
+            </form>
         </div>
-    </div>
+    </section>
+    {% endif %}
 
-</div>
+    <!-- How to play -->
+    <section class="app-card p-4 fade-up" style="--d: .35s">
+        <h2 class="section-title mb-3">How to survive college</h2>
+        <div class="row g-4">
+            <div class="col-md-4 tip">
+                <span class="tip-icon">🎯</span>
+                <div>
+                    <div class="fw-bold">Ace your exams</div>
+                    <div class="small text-body-secondary">
+                        Homework and attendance decide your midterm (Week 8) and final (Week 16).
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-4 tip">
+                <span class="tip-icon">💸</span>
+                <div>
+                    <div class="fw-bold">Pay the bills</div>
+                    <div class="small text-body-secondary">
+                        ${{ weekly_expenses }} is due every week, and new assignments pile up too.
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-4 tip">
+                <span class="tip-icon">⚠️</span>
+                <div>
+                    <div class="fw-bold">Avoid game over</div>
+                    <div class="small text-body-secondary">
+                        Stress at 100% or attendance at 0% ends your semester.
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+</main>
 
 <!-- Reset Confirmation Modal -->
 <div class="modal fade" id="resetModal" tabindex="-1" aria-labelledby="resetModalLabel" aria-hidden="true">
