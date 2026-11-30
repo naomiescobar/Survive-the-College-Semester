@@ -15,6 +15,14 @@ ACTIONS_PER_WEEK = 3
 BASE_EVENT_CHANCE = 15   # percent chance of an event after the first action of a week
 EVENT_CHANCE_STEP = 10   # chance goes up by this much after every action with no event
 
+WEEKLY_EXPENSES = 50     # bills charged when a new week begins
+OVERDUE_STRESS = 10      # extra stress if you can't cover the bills
+HOMEWORK_DECAY = 10      # new assignments pile up every week
+
+MIDTERM_WEEK = 8         # midterm happens at the end of this week
+MIDTERM_WEIGHT = 0.4     # final grade = 40% midterm + 60% final exam
+FINAL_WEIGHT = 0.6
+
 STAT_KEYS = ("energy", "money", "stress", "homework", "attendance")
 STAT_LABELS = {
     "energy": "Energy",
@@ -30,6 +38,11 @@ ACTIONS = {
     "work": {"energy": -20, "money": 60, "stress": 10},
     "sleep": {"energy": 25, "stress": -10},
     "skip_class": {"energy": 5, "stress": 5, "attendance": -15},
+}
+
+# Minimum energy needed for each action (you can't study when you're exhausted)
+ENERGY_COSTS = {
+    name: max(0, -effects.get("energy", 0)) for name, effects in ACTIONS.items()
 }
 
 MESSAGES = {
@@ -49,6 +62,15 @@ GAME_OVER_SCREENS = {
         "title": "📉 Failed Out!",
         "text": "Your attendance hit 0%. The university has dropped you from your classes.",
     },
+}
+
+# A short comment for each letter grade on the ending screen
+GRADE_COMMENTS = {
+    "A": "Dean's list material. Outstanding!",
+    "B": "Solid work. You balanced life and school well.",
+    "C": "You passed with an average grade. Not bad!",
+    "D": "You scraped by. Barely.",
+    "F": "You survived the semester, but you failed your classes.",
 }
 
 # Random events. Each action has its own pool, and every event gives the
@@ -180,6 +202,28 @@ EVENTS = {
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+def rounded(value):
+    """Round half up (Python's round() rounds .5 to the nearest even number)."""
+    return int(value + 0.5)
+
+
+def exam_score(homework, attendance):
+    """Exam score: 60% homework progress + 40% attendance."""
+    return rounded(0.6 * homework + 0.4 * attendance)
+
+
+def letter_grade(score):
+    if score >= 90:
+        return "A"
+    if score >= 80:
+        return "B"
+    if score >= 70:
+        return "C"
+    if score >= 60:
+        return "D"
+    return "F"
+
+
 def describe_effects(effects):
     """Turn {'energy': -10, 'stress': 5} into 'Energy -10 | Stress +5'."""
     parts = []
@@ -214,6 +258,22 @@ def get_pending_event(pending):
         return None
 
 
+def build_warnings(player):
+    """Warning banners for stats that are getting dangerous."""
+    warnings = []
+    if player["stress"] >= 80:
+        warnings.append("😰 Stress is critical! At 100% it's game over. Get some sleep.")
+    if 0 < player["attendance"] <= 30:
+        warnings.append("🏫 Attendance is critical! At 0% you fail out. Stop skipping class.")
+    if player["energy"] < min(c for c in ENERGY_COSTS.values() if c > 0):
+        warnings.append("😴 You're too tired to study or work. Sleep first!")
+    if player["money"] < WEEKLY_EXPENSES:
+        warnings.append(
+            f"💸 You can't cover next week's ${WEEKLY_EXPENSES} in bills. Work a shift!"
+        )
+    return warnings
+
+
 def apply_stat_changes(cur, player_id, effects):
     """Apply stat changes to a player, keeping every stat within its limits."""
     cur.execute(
@@ -240,27 +300,132 @@ def apply_stat_changes(cur, player_id, effects):
 
 def advance_week_if_done(cur, player_id):
     """
-    If the player is out of actions and it isn't the final week, move to the
-    next week and refill their actions. Returns True if the week advanced.
-    Safe to call at any time: it does nothing if the conditions aren't met,
-    and it never advances a game that is already over (stress 100 or
-    attendance 0).
+    If the player is out of actions and it isn't the final week, start the
+    next week: refill actions, charge the weekly bills, let homework pile up,
+    and run the midterm if this was the midterm week.
+
+    Returns a dict describing what happened, or None if the week did not
+    advance. Safe to call at any time: it does nothing if the conditions
+    aren't met, and it never advances a game that is already over
+    (stress 100 or attendance 0). Needs a dictionary cursor.
     """
     cur.execute(
         """
-        UPDATE players
-        SET semester_week = semester_week + 1,
-            actions_left = %s,
-            event_chance = %s
+        SELECT semester_week, money, homework, attendance
+        FROM players
         WHERE player_id = %s
           AND actions_left = 0
           AND semester_week < %s
           AND stress < 100
           AND attendance > 0
         """,
-        (ACTIONS_PER_WEEK, BASE_EVENT_CHANCE, player_id, TOTAL_WEEKS),
+        (player_id, TOTAL_WEEKS),
     )
-    return cur.rowcount > 0
+    before = cur.fetchone()
+    if before is None:
+        return None
+
+    money = float(before["money"])
+    short = money < WEEKLY_EXPENSES
+    homework_lost = min(before["homework"], HOMEWORK_DECAY)
+
+    # The midterm is graded on the stats the player has right now,
+    # before this week's bills and new assignments hit.
+    midterm = None
+    if before["semester_week"] == MIDTERM_WEEK:
+        midterm = exam_score(before["homework"], before["attendance"])
+
+    cur.execute(
+        """
+        UPDATE players
+        SET semester_week = semester_week + 1,
+            actions_left = %s,
+            event_chance = %s,
+            money = GREATEST(0, money - %s),
+            stress = LEAST(100, stress + %s),
+            homework = GREATEST(0, homework - %s),
+            midterm_score = COALESCE(%s, midterm_score)
+        WHERE player_id = %s
+          AND actions_left = 0
+          AND semester_week < %s
+          AND stress < 100
+          AND attendance > 0
+        """,
+        (
+            ACTIONS_PER_WEEK,
+            BASE_EVENT_CHANCE,
+            WEEKLY_EXPENSES,
+            OVERDUE_STRESS if short else 0,
+            HOMEWORK_DECAY,
+            midterm,
+            player_id,
+            TOTAL_WEEKS,
+        ),
+    )
+    if cur.rowcount == 0:
+        return None
+
+    return {
+        "week": before["semester_week"] + 1,
+        "midterm": midterm,
+        "short": short,
+        "homework_lost": homework_lost,
+    }
+
+
+def announce_new_week(result):
+    """Flash the messages that go with the start of a new week."""
+    if result["midterm"] is not None:
+        score = result["midterm"]
+        flash(f"📝 Midterm exam results: {score}% ({letter_grade(score)}).", "info")
+    if result["short"]:
+        flash(
+            f"💸 You couldn't cover this week's ${WEEKLY_EXPENSES} in bills. "
+            f"Stress +{OVERDUE_STRESS}!",
+            "warning",
+        )
+    else:
+        flash(f"💸 Weekly bills paid: -${WEEKLY_EXPENSES}.", "info")
+    if result["homework_lost"] > 0:
+        flash(
+            f"📚 New assignments piled up: homework -{result['homework_lost']}.",
+            "info",
+        )
+    flash(f"📅 Week {result['week']} begins!", "success")
+
+
+def finalize_semester(cur, player_id, player):
+    """
+    Work out the final grade once the semester is over. The score is saved
+    (and added to the run history) exactly once per run.
+    """
+    final_exam = exam_score(player["homework"], player["attendance"])
+    midterm = player["midterm_score"] if player["midterm_score"] is not None else final_exam
+
+    if player["final_score"] is not None:
+        score = player["final_score"]
+    else:
+        score = rounded(MIDTERM_WEIGHT * midterm + FINAL_WEIGHT * final_exam)
+        # The "final_score IS NULL" check stops a double-save if the page
+        # is loaded twice at once.
+        cur.execute(
+            "UPDATE players SET final_score = %s WHERE player_id = %s AND final_score IS NULL",
+            (score, player_id),
+        )
+        if cur.rowcount == 1:
+            cur.execute(
+                "INSERT INTO results (player_id, final_score) VALUES (%s, %s)",
+                (player_id, score),
+            )
+
+    letter = letter_grade(score)
+    return {
+        "midterm": midterm,
+        "final_exam": final_exam,
+        "score": score,
+        "letter": letter,
+        "comment": GRADE_COMMENTS[letter],
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -341,37 +506,54 @@ def dashboard():
         # Safety net: if a player is out of actions with no event pending
         # (for example, they logged out mid-event), move them to the next week.
         # (This does nothing if the game is already over.)
-        if event is None and advance_week_if_done(cur, session["player_id"]):
-            db.commit()
-            flash("A new week begins!", "info")
+        if event is None:
+            week_result = advance_week_if_done(cur, session["player_id"])
+            if week_result is not None:
+                db.commit()
+                announce_new_week(week_result)
 
         cur.execute(
             """
             SELECT username, energy, money, stress, homework,
-                   attendance, semester_week, actions_left
+                   attendance, semester_week, actions_left,
+                   midterm_score, final_score
             FROM players
             WHERE player_id = %s
             """,
             (session["player_id"],),
         )
         player = cur.fetchone()
+
+        if player is None:
+            session.clear()
+            flash("Please sign in again.", "warning")
+            return redirect(url_for("auth.login"))
+
+        # Has the player lost? (stress at 100 or attendance at 0)
+        game_over = None
+        reason = get_game_over_reason(player["stress"], player["attendance"])
+        if reason is not None:
+            game_over = GAME_OVER_SCREENS[reason]
+            # Nothing left to respond to once the game is over
+            session.pop("pending_event", None)
+            event = None
+
+        # The semester is complete once the final week has no actions left
+        semester_complete = (
+            game_over is None
+            and event is None
+            and player["semester_week"] >= TOTAL_WEEKS
+            and player["actions_left"] <= 0
+        )
+
+        # Final grade (saved to the run history the first time it's worked out)
+        results = None
+        if semester_complete:
+            results = finalize_semester(cur, session["player_id"], player)
+            db.commit()
     finally:
         cur.close()
         db.close()
-
-    if player is None:
-        session.clear()
-        flash("Please sign in again.", "warning")
-        return redirect(url_for("auth.login"))
-
-    # Has the player lost? (stress at 100 or attendance at 0)
-    game_over = None
-    reason = get_game_over_reason(player["stress"], player["attendance"])
-    if reason is not None:
-        game_over = GAME_OVER_SCREENS[reason]
-        # Nothing left to respond to once the game is over
-        session.pop("pending_event", None)
-        event = None
 
     # Build what the template needs to show the event card
     event_view = None
@@ -385,13 +567,16 @@ def dashboard():
             ],
         }
 
-    # The semester is complete once the final week has no actions left
-    semester_complete = (
-        game_over is None
-        and event is None
-        and player["semester_week"] >= TOTAL_WEEKS
-        and player["actions_left"] <= 0
-    )
+    # Warning banners only matter while the game is still being played
+    warnings = []
+    if game_over is None and not semester_complete:
+        warnings = build_warnings(player)
+
+    # Reminder of the next exam
+    if player["semester_week"] <= MIDTERM_WEEK:
+        milestone = f"📝 Midterm exam at the end of Week {MIDTERM_WEEK}"
+    else:
+        milestone = f"🎓 Final exam at the end of Week {TOTAL_WEEKS}"
 
     return render_template(
         "dashboard.html",
@@ -399,8 +584,70 @@ def dashboard():
         event=event_view,
         game_over=game_over,
         semester_complete=semester_complete,
+        results=results,
+        warnings=warnings,
+        milestone=milestone,
         actions_per_week=ACTIONS_PER_WEEK,
+        energy_costs=ENERGY_COSTS,
+        weekly_expenses=WEEKLY_EXPENSES,
     )
+
+@auth.route("/history")
+def history():
+    """The player's own finished semesters, newest first."""
+    if "player_id" not in session:
+        return redirect(url_for("auth.login"))
+
+    db = get_db()
+    cur = db.cursor(dictionary=True)
+
+    try:
+        cur.execute(
+            """
+            SELECT result_id, final_score, completed_at
+            FROM results
+            WHERE player_id = %s
+            ORDER BY completed_at DESC, result_id DESC
+            """,
+            (session["player_id"],),
+        )
+        rows = cur.fetchall()
+    finally:
+        cur.close()
+        db.close()
+
+    total = len(rows)
+    scores = [row["final_score"] for row in rows]
+    best = max(scores) if scores else None
+
+    # Rows are newest first, so the "previous" run is the next row down
+    runs = []
+    for index, row in enumerate(rows):
+        score = row["final_score"]
+        older = rows[index + 1]["final_score"] if index + 1 < total else None
+        runs.append({
+            "number": total - index,
+            "score": score,
+            "letter": letter_grade(score),
+            "when": row["completed_at"].strftime("%b %d, %Y · %I:%M %p"),
+            "change": None if older is None else score - older,
+            "is_best": score == best,
+        })
+
+    summary = None
+    trend = []
+    if rows:
+        summary = {
+            "count": total,
+            "best": best,
+            "best_letter": letter_grade(best),
+            "average": rounded(sum(scores) / total),
+            "latest": scores[0],
+        }
+        # The last 12 runs for the chart, oldest to newest
+        trend = list(reversed(runs[:12]))
+
+    return render_template("history.html", runs=runs, summary=summary, trend=trend)
 
 @auth.route("/logout")
 def logout():
@@ -421,8 +668,9 @@ def next_week():
 
     db = get_db()
     cur = db.cursor(dictionary=True)
-    message = None
-    category = "info"
+    message, category = None, "info"
+    week_result = None
+    ended_final_week = False
 
     try:
         cur.execute(
@@ -448,19 +696,22 @@ def next_week():
                 "UPDATE players SET actions_left = 0 WHERE player_id = %s",
                 (session["player_id"],),
             )
-            advanced = advance_week_if_done(cur, session["player_id"])
+            week_result = advance_week_if_done(cur, session["player_id"])
             db.commit()
-
-            if advanced:
-                message = "You ended the week early. A new week begins!"
-            else:
-                # Week 16 has no next week, so ending it finishes the semester
-                message = "You ended the final week early. The semester is over!"
+            # Week 16 has no next week, so ending it finishes the semester
+            ended_final_week = week_result is None
     finally:
         cur.close()
         db.close()
 
-    flash(message, category)
+    if message:
+        flash(message, category)
+    elif week_result is not None:
+        flash("You ended the week early.", "info")
+        announce_new_week(week_result)
+    elif ended_final_week:
+        flash("You ended the final week early. The semester is over!", "info")
+
     return redirect(url_for("auth.dashboard"))
 
 
@@ -481,12 +732,12 @@ def game_action(action_name):
     db = get_db()
     cur = db.cursor(dictionary=True)
     new_event_index = None
-    week_advanced = False
+    week_result = None
 
     try:
         cur.execute(
             """
-            SELECT actions_left, event_chance, stress, attendance
+            SELECT actions_left, event_chance, stress, attendance, energy
             FROM players
             WHERE player_id = %s
             """,
@@ -506,6 +757,16 @@ def game_action(action_name):
 
         if state["actions_left"] <= 0:
             flash("You have no actions left. The semester is over!", "warning")
+            return redirect(url_for("auth.dashboard"))
+
+        # Too tired to study or work?
+        needed = ENERGY_COSTS[action_name]
+        if state["energy"] < needed:
+            flash(
+                f"You're too tired for that. You need at least {needed}% energy. "
+                "Try sleeping first!",
+                "warning",
+            )
             return redirect(url_for("auth.dashboard"))
 
         # 1. Apply the action's stat changes
@@ -546,7 +807,7 @@ def game_action(action_name):
         # (If an event fired, the week ends after the player responds to it.
         # A lost game never advances.)
         if not event_fired:
-            week_advanced = advance_week_if_done(cur, session["player_id"])
+            week_result = advance_week_if_done(cur, session["player_id"])
 
         db.commit()
     finally:
@@ -557,8 +818,8 @@ def game_action(action_name):
 
     if new_event_index is not None:
         session["pending_event"] = {"action": action_name, "index": new_event_index}
-    elif week_advanced:
-        flash("The week is over. A new week begins!", "info")
+    elif week_result is not None:
+        announce_new_week(week_result)
 
     return redirect(url_for("auth.dashboard"))
 
@@ -581,13 +842,13 @@ def resolve_event(choice):
     option = event[choice]
 
     db = get_db()
-    cur = db.cursor()
+    cur = db.cursor(dictionary=True)
 
     try:
         apply_stat_changes(cur, session["player_id"], option["effects"])
         # The action that triggered this event may have been the week's last one
         # (this does nothing if the event just ended the game)
-        week_advanced = advance_week_if_done(cur, session["player_id"])
+        week_result = advance_week_if_done(cur, session["player_id"])
         db.commit()
     finally:
         cur.close()
@@ -595,8 +856,8 @@ def resolve_event(choice):
 
     session.pop("pending_event", None)
     flash(option["result"], "info")
-    if week_advanced:
-        flash("The week is over. A new week begins!", "info")
+    if week_result is not None:
+        announce_new_week(week_result)
 
     return redirect(url_for("auth.dashboard"))
 
@@ -610,6 +871,7 @@ def reset_game():
     cur = db.cursor()
 
     try:
+        # Completed runs stay in the results table; only the current run resets
         cur.execute(
             """
             UPDATE players
@@ -620,7 +882,9 @@ def reset_game():
                 attendance = 100,
                 semester_week = 1,
                 actions_left = %s,
-                event_chance = %s
+                event_chance = %s,
+                midterm_score = NULL,
+                final_score = NULL
             WHERE player_id = %s
             """,
             (ACTIONS_PER_WEEK, BASE_EVENT_CHANCE, session["player_id"]),
