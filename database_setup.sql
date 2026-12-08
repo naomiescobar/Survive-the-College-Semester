@@ -53,7 +53,7 @@ CREATE TABLE IF NOT EXISTS players (
         CHECK (final_score BETWEEN 0 AND 100)
 );
 
--- One row for every completed semester (used by the run history page)
+-- Completed semester rows used by the history page
 CREATE TABLE IF NOT EXISTS results (
     result_id INT AUTO_INCREMENT PRIMARY KEY,
     player_id INT NOT NULL,
@@ -67,20 +67,19 @@ CREATE TABLE IF NOT EXISTS results (
         CHECK (final_score BETWEEN 0 AND 100)
 );
 
--- Login lookup:
--- Your application must use a parameterized query.
+-- Looks up login
 SELECT player_id, username, password_hash
 FROM players
 WHERE username = ?;
 
--- Load the player's game stats after successful login.
+-- Loads player data after login
 SELECT player_id, username, energy, money, stress,
        homework, attendance, semester_week,
        actions_left, event_chance, midterm_score, final_score
 FROM players
 WHERE player_id = ?;
 
--- Run history: every completed semester for one player, newest first.
+-- This shows completed semesters for your account
 SELECT result_id, final_score, completed_at
 FROM results
 WHERE player_id = ?
